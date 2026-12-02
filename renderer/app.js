@@ -9,9 +9,12 @@ const state = {
   gameId: null,
   listView: 'home', // where "back" goes from a game page
   listScroll: 0,
-  filter: 'all',
   query: '',
+  focusId: null, // the game the library's showroom is showing
+  fromRow: null, // the shelf row a game page was opened from
+  rowScroll: {}, // shelf row key -> sideways scroll
   details: new Map(), // game id -> Steam store data
+  genres: new Map(), // Steam game id -> genres ([] when unknown)
 };
 
 /* ---------- small helpers ---------- */
@@ -195,12 +198,6 @@ const backdrop = (() => {
   };
 })();
 
-let ambientTimer;
-function ambient(g, delay = 160) {
-  clearTimeout(ambientTimer);
-  ambientTimer = setTimeout(() => backdrop(g), delay);
-}
-
 /* ---------- tooltip ---------- */
 
 const tip = document.getElementById('tip');
@@ -262,6 +259,7 @@ function go(v, id, { enter = true } = {}) {
     if (state.view !== 'game') {
       state.listView = state.view;
       state.listScroll = view.scrollTop;
+      saveRowScroll();
     }
     state.gameId = id;
   }
@@ -292,7 +290,13 @@ function backToList() {
   const run = () => {
     go(state.listView, null, { enter: false });
     view.scrollTop = state.listScroll;
-    const target = view.querySelector(`.card[data-id="${CSS.escape(id)}"] .card-art`);
+    updateCollapse();
+    // Back into the card it was opened from, or into the showroom.
+    const target = state.fromRow
+      ? view.querySelector(`.card[data-id="${CSS.escape(id)}"][data-row="${CSS.escape(state.fromRow)}"] .card-art`)
+      : room?.current()?.id === id
+        ? room.scene()
+        : null;
     if (target) target.style.viewTransitionName = 'hero-art';
     return target;
   };
@@ -451,26 +455,23 @@ function setupRail() {
   });
 }
 
-/* ---------- library ---------- */
+/* ---------- library: showroom on top, shelves underneath ---------- */
 
-const SOURCES = [
-  ['all', 'All games'],
-  ['steam', 'Steam'],
-  ['epic', 'Epic Games'],
-  ['minecraft', 'Minecraft'],
-  ['custom', 'My games'],
-];
+let room = null; // the showroom of the library on screen
 
-function visibleGames() {
-  const q = state.query.trim().toLowerCase();
-  return state.games
-    .filter((g) => state.view !== 'favorites' || g.favorite)
-    .filter((g) => state.filter === 'all' || g.source === state.filter)
-    .filter((g) => !q || g.name.toLowerCase().includes(q))
-    .sort(byRecent);
+function cardEvents(el, g, artEl, row) {
+  const open = () => {
+    state.fromRow = row;
+    openGame(g.id, artEl);
+  };
+  el.addEventListener('click', open);
+  el.addEventListener('keydown', (e) => e.key === 'Enter' && e.target === el && open());
+  // Arrow keys scroll rows under a resting mouse; that isn't a hover.
+  el.addEventListener('pointerenter', () => performance.now() - keyNavAt > 700 && setFocus(g));
+  el.addEventListener('focus', () => setFocus(g, { immediate: true }));
 }
 
-function card(g, i, maxMin) {
+function card(g, i, maxMin, row) {
   const artEl = h('div', { class: 'card-art' }, coverArt(g));
   const tilt = h(
     'div',
@@ -478,29 +479,19 @@ function card(g, i, maxMin) {
     artEl,
     h('div', { class: 'card-glare' }),
     g.favorite && h('span', { class: 'card-fav' }, icon('heartFill')),
-    h('button', { class: 'card-play', 'aria-label': `Play ${g.name}`, onclick: (e) => (e.stopPropagation(), launch(g)) }, icon('play'))
+    h('button', { class: 'card-play', tabindex: '-1', 'aria-label': `Play ${g.name}`, onclick: (e) => (e.stopPropagation(), launch(g)) }, icon('play'))
   );
   const meta = g.playtimeMin ? fmtHours(g.playtimeMin) : g.lastPlayed ? `Played ${ago(g.lastPlayed)}` : g.sourceLabel;
   const el = h(
     'div',
-    {
-      class: 'card',
-      'data-id': g.id,
-      style: `--accent:${g.accent};--i:${Math.min(i, 18)}`,
-      tabindex: '0',
-      role: 'button',
-      'aria-label': g.name,
-      onclick: () => openGame(g.id, artEl),
-      onkeydown: (e) => e.key === 'Enter' && e.target === el && openGame(g.id, artEl),
-      onpointerenter: () => ambient(g),
-      onfocus: () => ambient(g),
-    },
+    { class: 'card', 'data-id': g.id, 'data-row': row, style: `--accent:${g.accent};--i:${Math.min(i, 12)}`, tabindex: '0', role: 'button', 'aria-label': g.name },
     h('div', { class: 'card-glow' }, coverArt(g)),
     tilt,
     h('div', { class: 'card-name' }, g.name),
     h('div', { class: 'card-meta' }, meta),
     g.playtimeMin > 0 && h('div', { class: 'card-bar' }, h('i', { style: `--w:${Math.max(3, (g.playtimeMin / maxMin) * 100)}%` }))
   );
+  cardEvents(el, g, artEl, row);
   if (!reduceMotion) {
     el.addEventListener('pointermove', (e) => {
       const r = tilt.getBoundingClientRect();
@@ -516,130 +507,246 @@ function card(g, i, maxMin) {
   return el;
 }
 
-function fillGrid(grid, animate) {
-  const list = visibleGames();
-  const maxMin = Math.max(1, ...state.games.map((g) => g.playtimeMin));
-  grid.classList.toggle('enter', animate);
-  if (list.length) return grid.replaceChildren(...list.map((g, i) => card(g, i, maxMin)));
-  const msg =
-    state.view === 'favorites' && !state.query
-      ? 'No favourites yet. Open a game and press the heart to pin it here.'
-      : state.games.length
-        ? `Nothing matches “${state.query}”.`
-        : 'No games found yet. Install something through Steam or Epic, or add any game yourself.';
-  grid.replaceChildren(h('div', { class: 'empty' }, msg, !state.games.length && h('div', {}, h('button', { class: 'btn primary', onclick: addGame }, icon('plus'), 'Add a game'))));
+// A wide card for "Jump back in": the game's banner art with its logo on top.
+function wideCard(g, i, maxMin, row) {
+  const artEl = h('div', { class: 'card-art' }, wideArt(g));
+  const meta = g.playtimeMin ? fmtHours(g.playtimeMin) : `Played ${ago(g.lastPlayed)}`;
+  const el = h(
+    'div',
+    { class: 'card wcard', 'data-id': g.id, 'data-row': row, style: `--accent:${g.accent};--i:${Math.min(i, 12)}`, tabindex: '0', role: 'button', 'aria-label': g.name },
+    artEl,
+    h('div', { class: 'wcard-shade' }),
+    logoOrTitle(g, 'wcard-logo', h('div', { class: 'wcard-title' }, g.name)),
+    h('div', { class: 'wcard-meta' }, meta),
+    h('button', { class: 'card-play', tabindex: '-1', 'aria-label': `Play ${g.name}`, onclick: (e) => (e.stopPropagation(), launch(g)) }, icon('play')),
+    g.playtimeMin > 0 && h('div', { class: 'card-bar' }, h('i', { style: `--w:${Math.max(3, (g.playtimeMin / maxMin) * 100)}%` }))
+  );
+  cardEvents(el, g, artEl, row);
+  return el;
 }
 
-function featureCarousel(list) {
-  const root = h('section', { class: 'feature', onmouseenter: () => root.classList.add('paused'), onmouseleave: () => root.classList.remove('paused') });
-  const slides = [];
-  const thumbs = [];
-  let idx = 0;
-
-  const show = (i) => {
-    idx = (i + list.length) % list.length;
-    slides.forEach((s, k) => s.classList.toggle('active', k === idx));
-    thumbs.forEach((t, k) => {
-      t.classList.remove('active');
-      if (k === idx) {
-        void t.offsetWidth; // restart its progress bar
-        t.classList.add('active');
-      }
-    });
-    if (state.view !== 'game') ambient(list[idx], 0);
-  };
-  root.current = () => list[idx];
-
-  list.forEach((g, i) => {
-    const bg = h('div', { class: 'slide-bg', onclick: () => openGame(g.id, bg) }, heroArt(g));
-    slides.push(
-      h(
-        'div',
-        { class: 'slide', style: `--accent:${g.accent}` },
-        bg,
-        h('div', { class: 'slide-shade' }),
-        h(
-          'div',
-          { class: 'slide-content' },
-          h('div', { class: 'slide-when' }, `Last played ${ago(g.lastPlayed)}`),
-          logoOrTitle(g, 'slide-logo', h('h2', { class: 'slide-title' }, g.name)),
-          g.playtimeMin >= 60 ? h('div', { class: 'slide-hours' }, h('b', {}, hoursOf(g.playtimeMin).toLocaleString('en-GB')), 'hours played') : h('div', { class: 'slide-hours' }, g.sourceLabel),
-          h(
-            'div',
-            { class: 'slide-actions' },
-            h('button', { class: 'btn-launch', onclick: () => launch(g) }, icon('play'), 'Play'),
-            h('button', { class: 'btn', onclick: () => openGame(g.id, bg) }, 'Open game page')
-          )
-        )
-      )
-    );
-    const bar = h('span', { class: 'thumb-bar' }, h('i'));
-    if (!reduceMotion) bar.addEventListener('animationend', () => show(idx + 1));
-    thumbs.push(h('button', { class: 'thumb', style: `--accent:${g.accent}`, 'aria-label': `Show ${g.name}`, onclick: () => show(i) }, wideArt(g), bar));
-  });
-
-  root.append(...slides, list.length > 1 && h('div', { class: 'thumbs' }, thumbs));
-  show(0);
-  return root;
-}
-
-function renderLibrary(enter) {
-  const favOnly = state.view === 'favorites';
-  const grid = h('div', { class: 'grid' });
+function showroom() {
+  const stage = h('div', { class: 'sr-stage' });
+  const info = h('div', { class: 'sr-info' });
+  const mini = h('div', { class: 'sr-mini' });
   const input = h('input', {
     placeholder: 'Search your games',
     value: state.query,
     oninput: (e) => {
       state.query = e.target.value;
-      fillGrid(grid, false);
+      fillShelves();
+      const first = view.querySelector('.shelf-track .card');
+      if (first) setFocus(byId(first.dataset.id), { immediate: true });
+    },
+    onkeydown: (e) => {
+      if (e.key !== 'Escape' || !input.value) return;
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
     },
   });
-  const pool = state.games.filter((g) => !favOnly || g.favorite);
-  const counts = Object.fromEntries(SOURCES.map(([k]) => [k, pool.filter((g) => k === 'all' || g.source === k).length]));
-
-  const pill = h('span', { class: 'chip-pill' });
-  const chipEls = SOURCES.filter(([k]) => k === 'all' || counts[k]).map(([k, label]) =>
-    h('button', { class: `chip ${state.filter === k ? 'on' : ''}`, 'data-k': k, onclick: () => setFilter(k) }, label, h('span', { class: 'n' }, counts[k]))
+  const root = h(
+    'section',
+    { class: 'showroom' },
+    stage,
+    h('div', { class: 'sr-shade' }),
+    info,
+    mini,
+    h('label', { class: 'search' }, icon('search'), input, h('kbd', {}, 'Ctrl F'))
   );
-  const movePill = () => {
-    const on = chipEls.find((c) => c.dataset.k === state.filter) || chipEls[0];
-    pill.style.width = `${on.offsetWidth}px`;
-    pill.style.transform = `translateX(${on.offsetLeft}px)`;
-  };
-  const setFilter = (k) => {
-    state.filter = k;
-    chipEls.forEach((c) => c.classList.toggle('on', c.dataset.k === k));
-    movePill();
-    fillGrid(grid, true);
-  };
+  let current = null;
+  let desc = null;
 
-  const recent = [...state.games].filter((g) => g.lastPlayed).sort(byRecent).slice(0, 5);
-  const feature = !favOnly && recent.length ? featureCarousel(recent) : null;
-  grid.addEventListener('pointerleave', () => ambient(feature?.current() || recent[0] || state.games[0], 250));
-
-  const countEl = h('span', {}, counts.all);
-  const page = h(
-    'div',
-    { class: `library ${enter ? 'enter' : ''}` },
+  const actions = (g, scene) =>
     h(
-      'header',
-      { class: 'lib-top' },
-      h('div', {}, h('h1', { class: 'lib-title' }, favOnly ? 'Favourites' : 'Library'), h('div', { class: 'lib-count' }, countEl, ` game${counts.all === 1 ? '' : 's'} on this PC`)),
-      h('div', { class: 'spacer' }),
-      h('label', { class: 'search' }, icon('search'), input, h('kbd', {}, 'Ctrl F'))
-    ),
-    feature,
-    h('div', { class: 'chips' }, pill, chipEls),
-    grid
-  );
-  fillGrid(grid, enter);
-  view.replaceChildren(page);
-  if (enter) countUp(countEl, counts.all);
-  // Measure after layout; skip the slide-in on first placement.
-  pill.style.transition = 'none';
-  movePill();
-  requestAnimationFrame(() => (pill.style.transition = ''));
-  if (!feature) ambient(state.games.find((g) => !favOnly || g.favorite) || state.games[0], 0);
+      'div',
+      { class: 'actions' },
+      h('button', { class: 'btn-launch big', onclick: () => launch(g) }, icon('play'), 'Play'),
+      h('button', { class: 'btn', onclick: () => ((state.fromRow = null), openGame(g.id, scene)) }, 'Game page'),
+      h(
+        'button',
+        {
+          class: `btn square ${g.favorite ? 'fav-on' : ''}`,
+          'aria-label': g.favorite ? 'Remove from favourites' : 'Add to favourites',
+          'aria-pressed': String(!!g.favorite),
+          onclick: async () => (await act(g, 'favorite')) && refresh(),
+        },
+        icon(g.favorite ? 'heartFill' : 'heart')
+      )
+    );
+
+  root.show = (g, first = false) => {
+    if (current?.id === g.id) return;
+    current = g;
+    state.focusId = g.id;
+    root.style.setProperty('--accent', g.accent);
+    backdrop(g);
+    view.querySelectorAll('.card.current').forEach((c) => c.classList.remove('current'));
+    view.querySelectorAll(`.card[data-id="${CSS.escape(g.id)}"]`).forEach((c) => c.classList.add('current'));
+
+    const scene = h('div', { class: 'sr-scene' }, heroArt(g));
+    for (const old of stage.children) {
+      old.classList.remove('on');
+      setTimeout(() => old.remove(), 800);
+    }
+    stage.append(scene);
+    if (first || reduceMotion) scene.classList.add('on');
+    else requestAnimationFrame(() => scene.classList.add('on'));
+
+    const bits = [];
+    if (g.playtimeMin) bits.push(h('span', {}, h('b', {}, g.playtimeMin < 60 ? g.playtimeMin : hoursOf(g.playtimeMin).toLocaleString('en-GB')), g.playtimeMin < 60 ? ' minutes played' : ' hours played'));
+    if (g.lastPlayed) bits.push(h('span', {}, `last played ${ago(g.lastPlayed)}`));
+    bits.push(h('span', {}, g.sourceLabel));
+    desc = h('p', { class: 'sr-desc' }, g.description || state.details.get(g.id)?.description || '');
+    info.replaceChildren(logoOrTitle(g, 'sr-logo', h('h1', { class: 'sr-title' }, g.name)), h('div', { class: 'sr-meta' }, bits), desc, actions(g, scene));
+    mini.replaceChildren(
+      logoOrTitle(g, 'sr-mini-logo', h('div', { class: 'sr-mini-title' }, g.name)),
+      h('button', { class: 'btn-launch', onclick: () => launch(g) }, icon('play'), 'Play')
+    );
+    if (!first) {
+      info.classList.remove('swap');
+      void info.offsetWidth; // restart the swap animation
+      info.classList.add('swap');
+    }
+  };
+  root.current = () => current;
+  root.scene = () => stage.querySelector('.sr-scene.on') || stage.lastElementChild;
+  // Store descriptions arrive after the scene is drawn.
+  root.fillDesc = () => {
+    if (current && desc && !desc.textContent) desc.textContent = state.details.get(current.id)?.description || '';
+  };
+  return root;
+}
+
+let focusTimer;
+function setFocus(g, { immediate = false } = {}) {
+  clearTimeout(focusTimer);
+  if (immediate) keyNavAt = performance.now();
+  if (!g || !room) return;
+  if (immediate || reduceMotion) room.show(g);
+  else focusTimer = setTimeout(() => room?.isConnected && room.show(g), 120);
+}
+
+function shelf(row, r, maxMin) {
+  const track = h('div', { class: `shelf-track ${row.kind}`, 'data-row': row.key });
+  const make = row.kind === 'wide' ? wideCard : card;
+  track.append(...row.games.map((g, i) => make(g, i, maxMin, row.key)));
+  const page = (d) => track.scrollBy({ left: d * track.clientWidth * 0.8, behavior: reduceMotion ? 'auto' : 'smooth' });
+  const prev = h('button', { class: 'shelf-nav prev', tabindex: '-1', 'aria-label': `Scroll ${row.title} left`, onclick: () => page(-1) }, icon('chevronLeft'));
+  const next = h('button', { class: 'shelf-nav next', tabindex: '-1', 'aria-label': `Scroll ${row.title} right`, onclick: () => page(1) }, icon('chevronRight'));
+  const updateNav = () => {
+    prev.classList.toggle('off', track.scrollLeft < 4);
+    next.classList.toggle('off', track.scrollLeft + track.clientWidth >= track.scrollWidth - 4);
+  };
+  track.addEventListener('scroll', updateNav, { passive: true });
+  track.updateNav = updateNav;
+  const body = row.games.length
+    ? h('div', { class: 'shelf-body' }, prev, track, next)
+    : h('div', { class: 'shelf-empty' }, `Nothing matches “${state.query.trim()}”.`);
+  return h('section', { class: 'shelf', style: `--r:${r}` }, h('h2', { class: 'shelf-title' }, row.title, row.games.length > 0 && h('span', { class: 'n' }, row.games.length)), body);
+}
+
+// Builds the rows, keeping each row's sideways scroll and the focused card.
+function fillShelves(animate = false) {
+  const box = view.querySelector('.shelves');
+  if (!box) return;
+  saveRowScroll();
+  const had = document.activeElement?.closest?.('.card');
+  const focusKey = had && box.contains(had) ? [had.dataset.id, had.dataset.row] : null;
+  const pool = state.view === 'favorites' ? state.games.filter((g) => g.favorite) : state.games;
+  const rows = buildShelves(pool, state.genres, { favoritesOnly: state.view === 'favorites', query: state.query });
+  const maxMin = Math.max(1, ...state.games.map((g) => g.playtimeMin));
+  box.classList.toggle('enter', animate);
+  box.replaceChildren(...rows.map((row, r) => shelf(row, r, maxMin)));
+  for (const track of box.querySelectorAll('.shelf-track')) {
+    track.scrollLeft = state.rowScroll[track.dataset.row] || 0;
+    requestAnimationFrame(track.updateNav);
+  }
+  const cur = room?.current();
+  if (cur) box.querySelectorAll(`.card[data-id="${CSS.escape(cur.id)}"]`).forEach((c) => c.classList.add('current'));
+  if (focusKey) box.querySelector(`.card[data-id="${CSS.escape(focusKey[0])}"][data-row="${CSS.escape(focusKey[1])}"]`)?.focus({ preventScroll: true });
+}
+
+function saveRowScroll() {
+  for (const track of view.querySelectorAll('.shelf-track')) state.rowScroll[track.dataset.row] = track.scrollLeft;
+}
+
+// Arrow keys move between cards in a row, and between rows keeping roughly the same spot.
+let keyNavAt = 0;
+function shelfKeys(e) {
+  const el = e.target;
+  if (!el.classList?.contains('card') || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault();
+  let target = null;
+  if (e.key === 'ArrowLeft') target = el.previousElementSibling;
+  else if (e.key === 'ArrowRight') target = el.nextElementSibling;
+  else {
+    const tracks = [...view.querySelectorAll('.shelf-track')];
+    const next = tracks[tracks.indexOf(el.parentElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (next) {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const dist = (c) => {
+        const b = c.getBoundingClientRect();
+        return Math.abs(b.left + b.width / 2 - x);
+      };
+      target = [...next.children].reduce((best, c) => (!best || dist(c) < dist(best) ? c : best), null);
+    }
+  }
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  setFocus(byId(target.dataset.id), { immediate: true });
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+}
+
+// Steam genres arrive in the background; the rows fill in when they're all here.
+let genresLoading = false;
+async function loadGenres() {
+  const todo = state.games.filter((g) => g.source === 'steam' && !state.genres.has(g.id));
+  if (genresLoading || !todo.length) return;
+  genresLoading = true;
+  let i = 0;
+  const worker = async () => {
+    while (i < todo.length) {
+      const g = todo[i++];
+      const res = await api.details(g.id);
+      if (res.ok && res.value) state.details.set(g.id, res.value);
+      state.genres.set(g.id, (res.ok && res.value?.genres) || []);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  genresLoading = false;
+  if (state.view === 'game') return;
+  fillShelves();
+  room?.fillDesc();
+}
+
+// The showroom shrinks into a slim banner as the rows scroll up.
+function updateCollapse() {
+  if (!room?.isConnected) return;
+  const span = room.offsetHeight - parseFloat(getComputedStyle(room).getPropertyValue('--h'));
+  const p = Math.min(1, Math.max(0, view.scrollTop / Math.max(1, span)));
+  room.style.setProperty('--p', p.toFixed(3));
+  room.classList.toggle('collapsed', p > 0.55);
+}
+
+function renderLibrary(enter) {
+  const favOnly = state.view === 'favorites';
+  const pool = state.games.filter((g) => !favOnly || g.favorite);
+  if (!pool.length) {
+    room = null;
+    const msg = favOnly ? 'No favourites yet. Open a game and press the heart to pin it here.' : 'No games found yet. Install something through Steam or Epic, or add any game yourself.';
+    view.replaceChildren(h('div', { class: 'library' }, h('div', { class: 'empty' }, msg, !state.games.length && h('div', {}, h('button', { class: 'btn primary', onclick: addGame }, icon('plus'), 'Add a game')))));
+    backdrop(state.games[0]);
+    return;
+  }
+  room = showroom();
+  const shelvesEl = h('div', { class: 'shelves', onkeydown: shelfKeys });
+  view.replaceChildren(h('div', { class: `library ${enter ? 'enter' : ''}` }, room, shelvesEl));
+  fillShelves(enter);
+  const first = view.querySelector('.shelf-track .card');
+  const start = pool.find((g) => g.id === state.focusId) || [...pool].sort(byRecent)[0] || byId(first?.dataset.id);
+  room.show(start, true);
+  loadGenres();
 }
 
 /* ---------- game page ---------- */
@@ -895,7 +1002,10 @@ function renderGame(enter) {
   fillGameBody(g, cached, refs, true);
   if (g.source === 'steam' && !cached) {
     api.details(g.id).then((res) => {
-      if (res.ok && res.value) state.details.set(g.id, res.value);
+      if (res.ok && res.value) {
+        state.details.set(g.id, res.value);
+        state.genres.set(g.id, res.value.genres || []);
+      }
       if (state.view !== 'game' || state.gameId !== g.id || !refs.media.isConnected) return;
       if (!res.ok) {
         refs.media.hidden = true;
@@ -907,11 +1017,12 @@ function renderGame(enter) {
   }
 }
 
-// Hero art drifts slower than the page as you scroll.
+// Hero art drifts slower than the page as you scroll; the library's showroom collapses.
 let parallaxQueued = false;
 view.addEventListener('scroll', () => {
   closeMenu();
-  if (parallaxQueued || reduceMotion || state.view !== 'game') return;
+  if (state.view !== 'game') return void requestAnimationFrame(updateCollapse);
+  if (parallaxQueued || reduceMotion) return;
   parallaxQueued = true;
   requestAnimationFrame(() => {
     parallaxQueued = false;
@@ -934,6 +1045,7 @@ function render({ keepScroll = false, enter = false } = {}) {
   if (state.view === 'game') renderGame(enter);
   else renderLibrary(enter);
   if (keepScroll) view.scrollTop = top;
+  updateCollapse();
 }
 
 async function boot() {

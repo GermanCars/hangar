@@ -1,14 +1,15 @@
 {
   "name": "hangar",
   "productName": "Hangar",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "My own game launcher for Steam, Epic Games, Minecraft and any other game on this PC",
   "author": "Hangar",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win"
+    "build": "electron-builder --win",
+    "test": "node --test"
   },
   "build": {
     "appId": "app.hangar.launcher",

@@ -16,7 +16,7 @@ Steam, Epic Games, Minecraft and anything else you point it at, in one dark, ani
 
 <br>
 
-<img src="docs/browse.gif" width="760" alt="Browsing the library: covers tilt and glow under the cursor, then BeamNG.drive opens into its game page">
+<img src="docs/browse.gif" width="760" alt="Hovering along Jump back in: the showroom above swaps to each game, then BeamNG.drive opens into its game page">
 
 </div>
 
@@ -28,13 +28,14 @@ Hangar finds the games you already have installed and puts them in one place. Pi
 - **A page for every game.** Big hero art, the game's logo, your hours played, last played and size on disk. Steam games also get their store description, a screenshot lightbox, genres, review score and live player count.
 - **Plays through the real launcher.** Hangar never patches or injects anything. It asks Steam, Epic or your Minecraft launcher to start the game, the same way a desktop shortcut would.
 - **Add anything else.** Drop in any `.exe`, `.lnk` or `.url` (emulators, itch.io games, old CDs) and Hangar tracks how long you play it.
-- **Favourites, search and filters.** Favourites sit at the top of the side rail, `Ctrl F` searches, and chips filter by store.
+- **A library that feels like a showroom.** The game you're on fills the top of the window with its art, logo and colour. Underneath, rows scroll sideways: Jump back in, one row per Steam genre, Other games, Favourites and everything A to Z. Hover a card, or move with the arrow keys, and the showroom swaps to that game. Scroll down and it shrinks into a slim banner that still follows you.
+- **Favourites and search.** Favourites sit at the top of the side rail and get their own row. `Ctrl F` searches, and Esc clears it.
 - **Colours that follow the game.** Every page picks its accent colour from the game's own art, so BeamNG glows orange and Minecraft glows green.
 - **Animations everywhere.** A boot splash, covers that tilt toward the cursor, cover art that grows into the game page, and a warp-speed launch screen. All of it calms down if Windows is set to reduce motion.
 
 ## Screenshots
 
-<img src="docs/screenshots/library.png" alt="The library: a featured carousel of recently played games above a grid of covers">
+<img src="docs/screenshots/library.png" alt="The library: BeamNG.drive fills the showroom above the Jump back in row">
 
 <table>
   <tr>
@@ -46,7 +47,7 @@ Hangar finds the games you already have installed and puts them in one place. Pi
     <td><img src="docs/screenshots/minecraft.png" alt="Minecraft page with a choice of launcher"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/library-hover.png" alt="A cover tilting and glowing under the mouse"></td>
+    <td><img src="docs/screenshots/library-hover.png" alt="Scrolled into the genre rows: the showroom has shrunk into a banner showing the hovered game"></td>
     <td><img src="docs/screenshots/splash.png" alt="The boot splash"></td>
   </tr>
 </table>
@@ -73,7 +74,7 @@ Hangar needs Windows 10 or 11. Steam and the Epic Games Launcher need to be inst
 | Minecraft | Looks for the official launcher (Store and classic), Prism Launcher, LabyMod, Lunar Client and TLauncher. You choose which one Hangar uses on the Minecraft page. | Runs the launcher you picked |
 | Your own games | Anything you add with the **+** button. | Runs the file, and counts the minutes until it closes |
 
-Store pages for Steam games (description, screenshots, genres, reviews and player count) are fetched from Steam's public store endpoints and cached for six hours. Apart from that and loading cover art from the stores' image servers, nothing leaves your PC. Favourites, added games and tracked playtime live in `%APPDATA%\Hangar\hangar.json`.
+Store pages for Steam games (description, screenshots, genres, reviews and player count) are fetched from Steam's public store endpoints, in the background when the library opens so the genre rows can fill in, and cached for six hours. Apart from that and loading cover art from the stores' image servers, nothing leaves your PC. Favourites, added games and tracked playtime live in `%APPDATA%\Hangar\hangar.json`.
 
 ## Build from source
 
@@ -109,7 +110,8 @@ lib/
   vdf.js           Parser for Valve's KeyValues format
 renderer/
   index.html       The window
-  app.js           Library, game pages, carousel, launch screen
+  app.js           Library showroom and shelves, game pages, launch screen
+  shelves.js       Groups the library into rows (covered by npm test)
   styles.css       Everything you see
   icons.js         Hand-drawn SVG icons
 ```
