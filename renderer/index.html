@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' file: https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'"
+    />
+    <title>Hangar</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="backdrop" aria-hidden="true">
+      <div class="bd-layer"></div>
+      <div class="bd-layer"></div>
+      <div class="bd-glow"></div>
+      <div class="bd-grain"></div>
+    </div>
+    <div class="dragbar"></div>
+    <nav class="rail">
+      <div class="brand"></div>
+      <div class="rail-nav">
+        <button class="rail-btn" data-nav="home" data-label="Library" aria-label="Library"></button>
+        <button class="rail-btn" data-nav="favorites" data-label="Favourites" aria-label="Favourites"></button>
+        <button class="rail-btn" data-nav="add" data-label="Add a game" aria-label="Add a game"></button>
+        <button class="rail-btn" data-nav="rescan" data-label="Rescan for games" aria-label="Rescan for games"></button>
+      </div>
+      <div class="rail-sep"></div>
+      <div class="rail-games" id="rail-games"></div>
+    </nav>
+    <main id="view"></main>
+    <div id="tip" class="tip" role="tooltip"></div>
+    <div id="launch" class="launch" hidden></div>
+    <div id="lightbox" class="lightbox" hidden></div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div id="splash" class="splash">
+      <svg class="splash-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path class="hex" pathLength="1" d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z" />
+        <path class="tri" d="M10 8.6v6.8l5.6-3.4z" />
+      </svg>
+      <div class="splash-word" aria-label="Hangar"><span>H</span><span>A</span><span>N</span><span>G</span><span>A</span><span>R</span></div>
+      <div class="splash-status" id="splash-status">Looking for your games</div>
+      <div class="splash-bar"><i></i></div>
+    </div>
+    <script src="icons.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "name": "hangar",
+  "productName": "Hangar",
+  "version": "1.1.0",
+  "description": "My own game launcher for Steam, Epic Games, Minecraft and any other game on this PC",
+  "author": "Hangar",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "app.hangar.launcher",
+    "productName": "Hangar",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "renderer/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Hangar-Setup.exe",
+      "shortcutName": "Hangar"
+    },
+    "portable": {
+      "artifactName": "Hangar-Portable.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}

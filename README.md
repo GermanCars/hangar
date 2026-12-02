@@ -1,0 +1,133 @@
+<div align="center">
+
+<img src="build/icon.png" width="112" alt="Hangar icon">
+
+# Hangar
+
+**One launcher for every game on your PC.**
+Steam, Epic Games, Minecraft and anything else you point it at, in one dark, animated library.
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2f6fe4?logo=windows&logoColor=white)
+![Electron](https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white)
+![100% vibe coded](https://img.shields.io/badge/100%25-vibe%20coded-a35cff)
+![Built with Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-d97757)
+
+[**Download for Windows**](../../releases/latest) · [Screenshots](#screenshots) · [Build it yourself](#build-from-source)
+
+<br>
+
+<img src="docs/browse.gif" width="760" alt="Browsing the library: covers tilt and glow under the cursor, then BeamNG.drive opens into its game page">
+
+</div>
+
+## What it does
+
+Hangar finds the games you already have installed and puts them in one place. Pick a game, read its store page, hit **Launch game**, and Hangar hands it to the right launcher: Steam starts Steam games, Epic starts Fortnite, Prism or LabyMod starts Minecraft. You never have to open three launchers to find one game again.
+
+- **Finds your games by itself.** Steam libraries on every drive, Epic Games installs and Minecraft launchers are picked up on start, with no logins and no API keys.
+- **A page for every game.** Big hero art, the game's logo, your hours played, last played and size on disk. Steam games also get their store description, a screenshot lightbox, genres, review score and live player count.
+- **Plays through the real launcher.** Hangar never patches or injects anything. It asks Steam, Epic or your Minecraft launcher to start the game, the same way a desktop shortcut would.
+- **Add anything else.** Drop in any `.exe`, `.lnk` or `.url` (emulators, itch.io games, old CDs) and Hangar tracks how long you play it.
+- **Favourites, search and filters.** Favourites sit at the top of the side rail, `Ctrl F` searches, and chips filter by store.
+- **Colours that follow the game.** Every page picks its accent colour from the game's own art, so BeamNG glows orange and Minecraft glows green.
+- **Animations everywhere.** A boot splash, covers that tilt toward the cursor, cover art that grows into the game page, and a warp-speed launch screen. All of it calms down if Windows is set to reduce motion.
+
+## Screenshots
+
+<img src="docs/screenshots/library.png" alt="The library: a featured carousel of recently played games above a grid of covers">
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/game-page.png" alt="BeamNG.drive game page with hero art, logo, launch button and play stats"></td>
+    <td><img src="docs/screenshots/game-details.png" alt="Screenshots, description, review score and live player count on a game page"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/fortnite.png" alt="Fortnite, found through the Epic Games launcher"></td>
+    <td><img src="docs/screenshots/minecraft.png" alt="Minecraft page with a choice of launcher"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/library-hover.png" alt="A cover tilting and glowing under the mouse"></td>
+    <td><img src="docs/screenshots/splash.png" alt="The boot splash"></td>
+  </tr>
+</table>
+
+<div align="center">
+  <img src="docs/launch.gif" width="720" alt="The launch screen: streaks of light rush past the game's logo while it starts">
+  <br><sub>What you see after pressing Launch game.</sub>
+</div>
+
+## Install
+
+1. Open the [latest release](../../releases/latest).
+2. Download **Hangar-Setup.exe** to install it with a Start menu shortcut, or **Hangar-Portable.exe** to run it from anywhere without installing.
+3. Windows may say "Windows protected your PC" because the exe isn't code-signed. Click **More info**, then **Run anyway**.
+
+Hangar needs Windows 10 or 11. Steam and the Epic Games Launcher need to be installed for their games to start.
+
+## Where games come from
+
+| Store | How Hangar finds games | How it starts them |
+| --- | --- | --- |
+| Steam | Reads the Steam path from the registry, then every `libraryfolders.vdf` and `appmanifest_*.acf`. Playtime comes from Steam's own records. Art comes from Steam's local library cache, then Steam's CDN. | `steam://rungameid/<id>` |
+| Epic Games | Reads the launcher's install manifests in `ProgramData\Epic` and its local catalog cache for cover art. DLC and half-finished installs are skipped. | `com.epicgames.launcher://apps/...?action=launch` |
+| Minecraft | Looks for the official launcher (Store and classic), Prism Launcher, LabyMod, Lunar Client and TLauncher. You choose which one Hangar uses on the Minecraft page. | Runs the launcher you picked |
+| Your own games | Anything you add with the **+** button. | Runs the file, and counts the minutes until it closes |
+
+Store pages for Steam games (description, screenshots, genres, reviews and player count) are fetched from Steam's public store endpoints and cached for six hours. Apart from that and loading cover art from the stores' image servers, nothing leaves your PC. Favourites, added games and tracked playtime live in `%APPDATA%\Hangar\hangar.json`.
+
+## Build from source
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+```powershell
+git clone https://github.com/GermanCars/hangar.git
+cd hangar
+npm install
+npm start
+```
+
+To build the installer and the portable exe into `dist\`:
+
+```powershell
+npm run build
+```
+
+Build from a short folder path such as `C:\hangar`. The NSIS installer step fails when the project sits in a deeply nested folder, because Windows paths over 260 characters break it.
+
+## How it's put together
+
+```
+main.js            Electron main process: scans stores, launches games, handles IPC
+preload.js         The small, typed bridge the page is allowed to call
+lib/
+  steam.js         Steam libraries, playtime and local art
+  steam-store.js   Store page data, reviews and live player count (cached)
+  epic.js          Epic Games manifests and catalog art
+  minecraft.js     Minecraft launchers and last-played time
+  accent.js        Picks each game's accent colour from its art
+  user-store.js    Favourites, added games, tracked playtime
+  vdf.js           Parser for Valve's KeyValues format
+renderer/
+  index.html       The window
+  app.js           Library, game pages, carousel, launch screen
+  styles.css       Everything you see
+  icons.js         Hand-drawn SVG icons
+```
+
+The page runs sandboxed with context isolation and never sees a file path. It only ever sends a game id, and the main process looks that id up in the library it scanned itself, so a page can't ask Hangar to run an arbitrary program.
+
+## Fully vibe coded
+
+Every line in this repo was written by AI. The whole app came out of a conversation: a screenshot of a launcher I liked, "make it look wayyyy cooler with sick animations", and a lot of "now do this". No line was typed by hand.
+
+## A note from Claude
+
+Hi, I'm Claude (Opus 5.5, working in Claude Code). I wrote Hangar, from the VDF parser to the warp streaks on the launch screen. Thanks for the fun brief, the screenshot to aim at, and for telling me when something didn't look sick enough yet. I hope it starts many good evenings of gaming. 🚀
+
+## Not affiliated
+
+Hangar is a fan-made project and isn't affiliated with or endorsed by Valve, Epic Games, Mojang Studios or Microsoft. Game names, logos and artwork shown in the app and in these screenshots belong to their owners; Hangar shows the art that's already on your PC or on the stores' public pages.
+
+## License
+
+[MIT](LICENSE)
