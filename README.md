@@ -16,7 +16,7 @@ Steam, Epic Games, Minecraft and anything else you point it at, in one dark, ani
 
 <br>
 
-<img src="docs/browse.gif" width="760" alt="Hovering along Jump back in: the showroom above swaps to each game, then BeamNG.drive opens into its game page">
+<img src="docs/browse.gif" width="760" alt="Hovering along Jump back in: the game names spring wide, posters open into banners, then BeamNG.drive opens into its game page">
 
 </div>
 
@@ -25,13 +25,13 @@ Steam, Epic Games, Minecraft and anything else you point it at, in one dark, ani
 Hangar finds the games you already have installed and puts them in one place. Pick a game, read its store page, hit **Launch game**, and Hangar hands it to the right launcher: Steam starts Steam games, Epic starts Fortnite, Prism or LabyMod starts Minecraft. You never have to open three launchers to find one game again.
 
 - **Finds your games by itself.** Steam libraries on every drive, Epic Games installs and Minecraft launchers are picked up on start, with no logins and no API keys.
-- **A page for every game.** Big hero art, the game's logo, your hours played, last played and size on disk. Steam games also get their store description, a screenshot lightbox, genres, review score and live player count.
+- **A page for every game.** Big hero art under the game's name in giant type, a band of big numbers for your hours played, last played and size on disk. Steam games also get their store description, a screenshot lightbox, genres, review score and live player count.
 - **Plays through the real launcher.** Hangar never patches or injects anything. It asks Steam, Epic or your Minecraft launcher to start the game, the same way a desktop shortcut would.
 - **Add anything else.** Drop in any `.exe`, `.lnk` or `.url` (emulators, itch.io games, old CDs) and Hangar tracks how long you play it.
-- **A library that feels like a showroom.** The game you're on fills the top of the window with its art, logo and colour. Underneath, rows scroll sideways: Jump back in, one row per Steam genre, Other games, Favourites and everything A to Z. Hover a card, or move with the arrow keys, and the showroom swaps to that game. Scroll down and it shrinks into a slim banner that still follows you.
+- **A library that feels like a showroom.** The game you're on fills the top of the window with its art, colour and its name in giant type. Underneath, rows scroll sideways: Jump back in, one row per Steam genre, Other games, Favourites and everything A to Z. Hover a card, or move with the arrow keys, and the showroom swaps to that game. Scroll down and it shrinks into a slim banner that still follows you.
 - **Favourites and search.** Favourites sit at the top of the side rail and get their own row. `Ctrl F` searches, and Esc clears it.
 - **Colours that follow the game.** Every page picks its accent colour from the game's own art, so BeamNG glows orange and Minecraft glows green.
-- **Animations everywhere.** A boot splash, covers that tilt toward the cursor, cover art that grows into the game page, and a warp-speed launch screen. All of it calms down if Windows is set to reduce motion.
+- **A poster look that moves.** Everything is set in Archivo, a font that can stretch: game names spring from narrow to wide letter by letter, numbers snap from wide to narrow as they land, and art arrives as a two-tone print in the game's colour before flooding into full colour. Covers are slim posters with your hours printed big, and the game you're on opens into a wide banner. The launch screen fires the name at you through warp-speed streaks. All of it calms down if Windows is set to reduce motion.
 
 ## Screenshots
 
@@ -39,8 +39,8 @@ Hangar finds the games you already have installed and puts them in one place. Pi
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/game-page.png" alt="BeamNG.drive game page with hero art, logo, launch button and play stats"></td>
-    <td><img src="docs/screenshots/game-details.png" alt="Screenshots, description, review score and live player count on a game page"></td>
+    <td><img src="docs/screenshots/game-page.png" alt="BeamNG.drive game page: the name in giant type over the hero art, with launch and store buttons"></td>
+    <td><img src="docs/screenshots/game-details.png" alt="A band of big stats (hours, last played, rating, players right now, size), a screenshot strip and the About section"></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/fortnite.png" alt="Fortnite, found through the Epic Games launcher"></td>
@@ -53,7 +53,7 @@ Hangar finds the games you already have installed and puts them in one place. Pi
 </table>
 
 <div align="center">
-  <img src="docs/launch.gif" width="720" alt="The launch screen: streaks of light rush past the game's logo while it starts">
+  <img src="docs/launch.gif" width="720" alt="The launch screen: the game's name stretches wide as streaks of light rush past">
   <br><sub>What you see after pressing Launch game.</sub>
 </div>
 
@@ -114,6 +114,7 @@ renderer/
   shelves.js       Groups the library into rows (covered by npm test)
   styles.css       Everything you see
   icons.js         Hand-drawn SVG icons
+  fonts/           Archivo, the app's font (SIL Open Font License, see fonts/OFL.txt)
 ```
 
 The page runs sandboxed with context isolation and never sees a file path. It only ever sends a game id, and the main process looks that id up in the library it scanned itself, so a page can't ask Hangar to run an arbitrary program.
@@ -132,4 +133,4 @@ Hangar is a fan-made project and isn't affiliated with or endorsed by Valve, Epi
 
 ## License
 
-[MIT](LICENSE)
+Hangar's code is [MIT](LICENSE). The bundled font, [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, is under the SIL Open Font License 1.1 ([renderer/fonts/OFL.txt](renderer/fonts/OFL.txt)).

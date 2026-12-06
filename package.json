@@ -1,7 +1,7 @@
 {
   "name": "hangar",
   "productName": "Hangar",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "My own game launcher for Steam, Epic Games, Minecraft and any other game on this PC",
   "author": "Hangar",
   "main": "main.js",

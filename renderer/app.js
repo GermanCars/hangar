@@ -96,21 +96,57 @@ function iconArt(g) {
 const coverArt = (g) =>
   g.source === 'minecraft' ? mcScene('cover') : g.source === 'custom' ? iconArt(g) : art([...(g.art.cover || []), ...(g.art.header || [])], g.name);
 const heroArt = (g) => (g.source === 'minecraft' ? mcScene('hero') : g.source === 'custom' ? iconArt(g) : art(g.art.hero, g.name));
-const wideArt = (g) =>
-  g.source === 'minecraft' ? mcScene('wide') : g.source === 'custom' ? iconArt(g) : art([...(g.art.header || []), ...(g.art.hero || [])], g.name);
 const smallArt = (g) => (g.source === 'minecraft' ? mcScene('icon') : art(g.art.icon, g.name));
 
-// The game's logo image, swapped for the plain title if no logo loads.
-function logoOrTitle(g, cls, title) {
-  const sources = (g.art.logo || []).filter(Boolean);
-  if (!sources.length) return title;
-  const img = h('img', { class: cls, alt: g.name, draggable: 'false' });
-  let i = 0;
-  const next = () => (i < sources.length ? (img.src = sources[i++]) : img.replaceWith(title));
-  img.addEventListener('error', next);
-  next();
-  return img;
+// The game's name, typed big. Each letter is its own span (--k is its place) so it can
+// spring from narrow to wide; words stay whole so long names wrap between words.
+function bigName(name, cls) {
+  let k = 0;
+  const words = name.split(/\s+/).filter(Boolean);
+  const el = h('div', { class: `big-name ${cls}`, 'aria-label': name, role: 'heading' });
+  words.forEach((w, i) => {
+    if (i) el.append(' ');
+    el.append(h('span', { class: 'w', 'aria-hidden': 'true' }, [...w].map((ch) => h('span', { class: 'l', style: `--k:${k++}` }, ch))));
+  });
+  return el;
 }
+
+// Steps the name's size down until it fits its box in at most `lines` lines.
+// Measured with animations off, so it's judged at the letters' final width.
+function fitName(el, max, min, lines = 2) {
+  if (!el.isConnected) return;
+  el.classList.add('measuring');
+  const box = el.clientWidth; // the name's own box (its CSS sets the width)
+  let size = max;
+  el.style.fontSize = `${size}px`;
+  while (size > min && (el.scrollWidth > box + 1 || el.offsetHeight > size * 0.92 * lines + 2)) {
+    size -= 4;
+    el.style.fontSize = `${size}px`;
+  }
+  el.classList.remove('measuring');
+}
+
+// Art arrives as a two-tone print in the game's colour, then floods into full colour.
+function reveal(box) {
+  if (reduceMotion) return box.classList.add('color');
+  requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('color')));
+}
+
+// Only a real mouse movement counts as a hover. Cards opening, or rows scrolled by the
+// arrow keys, slide new cards under a resting pointer: the pointer's position hasn't
+// changed then, so those aren't hovers. Card handlers run before this window listener,
+// so they still see the previous position.
+let lastX = -1;
+let lastY = -1;
+addEventListener(
+  'pointermove',
+  (e) => {
+    lastX = e.clientX;
+    lastY = e.clientY;
+  },
+  { passive: true }
+);
+const mouseMoved = (e) => e.clientX !== lastX || e.clientY !== lastY;
 
 const hoursOf = (m) => (m / 60 >= 100 ? Math.round(m / 60) : Math.round((m / 60) * 10) / 10);
 const fmtHours = (m) => (m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${hoursOf(m).toLocaleString('en-GB')} hours`);
@@ -129,21 +165,6 @@ function ago(ts) {
 }
 
 const fmtSize = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
-
-// Numbers roll up to their value when they appear.
-function countUp(el, to, format = (n) => Math.round(n).toLocaleString('en-GB')) {
-  if (reduceMotion) return (el.textContent = format(to));
-  const start = performance.now();
-  const dur = 1100;
-  const tick = (now) => {
-    const t = Math.min(1, (now - start) / dur);
-    el.textContent = format(to * (1 - Math.pow(1 - t, 3)));
-    if (t < 1 && el.isConnected) requestAnimationFrame(tick);
-    else el.textContent = format(to);
-  };
-  el.textContent = format(0);
-  requestAnimationFrame(tick);
-}
 
 function toast(msg, kind = '', iconName = kind === 'error' ? 'close' : 'play') {
   const t = h('div', { class: `toast ${kind}` }, icon(iconName), h('span', {}, msg));
@@ -377,17 +398,12 @@ function launchSequence(g, status) {
     h('div', { class: 'ln-bg' }, heroArt(g)),
     canvas,
     h('div', { class: 'ln-flash' }),
-    h(
-      'div',
-      { class: 'ln-center' },
-      logoOrTitle(g, 'ln-logo', h('div', { class: 'ln-title' }, g.name)),
-      h('div', { class: 'ln-status' }, status),
-      h('div', { class: 'ln-bar' }, h('i'))
-    ),
+    h('div', { class: 'ln-center' }, bigName(g.name, 'ln-title'), h('div', { class: 'ln-status' }, status), h('div', { class: 'ln-bar' }, h('i'))),
     h('div', { class: 'ln-skip' }, 'Click to close')
   );
   el.className = 'launch';
   el.hidden = false;
+  fitName(el.querySelector('.ln-title'), 150, 56);
   void el.offsetWidth;
   el.classList.add('in');
   const stopWarp = warp(canvas, g.accent);
@@ -436,7 +452,7 @@ function renderRail() {
 }
 
 function setupRail() {
-  document.querySelector('.brand').append(icon('brand'));
+  document.querySelector('.brand').append(h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'H'));
   const icons = { home: 'grid', favorites: 'heart', add: 'plus', rescan: 'refresh' };
   document.querySelectorAll('.rail-btn').forEach((b) => {
     b.append(icon(icons[b.dataset.nav]));
@@ -466,60 +482,31 @@ function cardEvents(el, g, artEl, row) {
   };
   el.addEventListener('click', open);
   el.addEventListener('keydown', (e) => e.key === 'Enter' && e.target === el && open());
-  // Arrow keys scroll rows under a resting mouse; that isn't a hover.
-  el.addEventListener('pointerenter', () => performance.now() - keyNavAt > 700 && setFocus(g));
+  el.addEventListener('pointermove', (e) => mouseMoved(e) && setFocus(g));
   el.addEventListener('focus', () => setFocus(g, { immediate: true }));
 }
 
-function card(g, i, maxMin, row) {
-  const artEl = h('div', { class: 'card-art' }, coverArt(g));
-  const tilt = h(
-    'div',
-    { class: 'card-tilt' },
-    artEl,
-    h('div', { class: 'card-glare' }),
-    g.favorite && h('span', { class: 'card-fav' }, icon('heartFill')),
-    h('button', { class: 'card-play', tabindex: '-1', 'aria-label': `Play ${g.name}`, onclick: (e) => (e.stopPropagation(), launch(g)) }, icon('play'))
-  );
-  const meta = g.playtimeMin ? fmtHours(g.playtimeMin) : g.lastPlayed ? `Played ${ago(g.lastPlayed)}` : g.sourceLabel;
-  const el = h(
-    'div',
-    { class: 'card', 'data-id': g.id, 'data-row': row, style: `--accent:${g.accent};--i:${Math.min(i, 12)}`, tabindex: '0', role: 'button', 'aria-label': g.name },
-    h('div', { class: 'card-glow' }, coverArt(g)),
-    tilt,
-    h('div', { class: 'card-name' }, g.name),
-    h('div', { class: 'card-meta' }, meta),
-    g.playtimeMin > 0 && h('div', { class: 'card-bar' }, h('i', { style: `--w:${Math.max(3, (g.playtimeMin / maxMin) * 100)}%` }))
-  );
-  cardEvents(el, g, artEl, row);
-  if (!reduceMotion) {
-    el.addEventListener('pointermove', (e) => {
-      const r = tilt.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      const y = (e.clientY - r.top) / r.height;
-      tilt.style.setProperty('--rx', `${(0.5 - y) * 14}deg`);
-      tilt.style.setProperty('--ry', `${(x - 0.5) * 16}deg`);
-      tilt.style.setProperty('--gx', `${x * 100}%`);
-      tilt.style.setProperty('--gy', `${y * 100}%`);
-    });
-    el.addEventListener('pointerleave', () => ['--rx', '--ry'].forEach((p) => tilt.style.removeProperty(p)));
-  }
-  return el;
+// Hours as a big number and a unit, or nothing when the game has no playtime.
+function hoursParts(g) {
+  if (!g.playtimeMin) return null;
+  if (g.playtimeMin < 60) return [String(g.playtimeMin), 'min'];
+  return [hoursOf(g.playtimeMin).toLocaleString('en-GB'), 'hours'];
 }
 
-// A wide card for "Jump back in": the game's banner art with its logo on top.
-function wideCard(g, i, maxMin, row) {
-  const artEl = h('div', { class: 'card-art' }, wideArt(g));
-  const meta = g.playtimeMin ? fmtHours(g.playtimeMin) : `Played ${ago(g.lastPlayed)}`;
+// A slim poster with the hours printed big. The current game's poster opens into a wide
+// banner (CSS), swapping the cover for its banner art and showing its typed name.
+function posterCard(g, i, row, big) {
+  const artEl = h('div', { class: 'card-art' }, h('div', { class: 'cv' }, coverArt(g)), h('div', { class: 'bn' }, heroArt(g)));
+  const hrs = hoursParts(g);
   const el = h(
     'div',
-    { class: 'card wcard', 'data-id': g.id, 'data-row': row, style: `--accent:${g.accent};--i:${Math.min(i, 12)}`, tabindex: '0', role: 'button', 'aria-label': g.name },
+    { class: `card poster ${big ? 'big' : ''}`, 'data-id': g.id, 'data-row': row, style: `--accent:${g.accent};--i:${Math.min(i, 12)}`, tabindex: '0', role: 'button', 'aria-label': g.name },
     artEl,
-    h('div', { class: 'wcard-shade' }),
-    logoOrTitle(g, 'wcard-logo', h('div', { class: 'wcard-title' }, g.name)),
-    h('div', { class: 'wcard-meta' }, meta),
-    h('button', { class: 'card-play', tabindex: '-1', 'aria-label': `Play ${g.name}`, onclick: (e) => (e.stopPropagation(), launch(g)) }, icon('play')),
-    g.playtimeMin > 0 && h('div', { class: 'card-bar' }, h('i', { style: `--w:${Math.max(3, (g.playtimeMin / maxMin) * 100)}%` }))
+    h('div', { class: 'card-shade' }),
+    bigName(g.name, 'card-name'),
+    h('div', { class: 'card-hrs' }, hrs ? [h('b', {}, hrs[0]), h('small', {}, hrs[1])] : h('small', {}, g.sourceLabel)),
+    g.favorite && h('span', { class: 'card-fav' }, icon('heartFill')),
+    h('button', { class: 'card-play', tabindex: '-1', 'aria-label': `Play ${g.name}`, onclick: (e) => (e.stopPropagation(), launch(g)) }, icon('play'))
   );
   cardEvents(el, g, artEl, row);
   return el;
@@ -583,7 +570,7 @@ function showroom() {
     view.querySelectorAll('.card.current').forEach((c) => c.classList.remove('current'));
     view.querySelectorAll(`.card[data-id="${CSS.escape(g.id)}"]`).forEach((c) => c.classList.add('current'));
 
-    const scene = h('div', { class: 'sr-scene' }, heroArt(g));
+    const scene = h('div', { class: 'sr-scene duo' }, heroArt(g));
     for (const old of stage.children) {
       old.classList.remove('on');
       setTimeout(() => old.remove(), 800);
@@ -591,17 +578,19 @@ function showroom() {
     stage.append(scene);
     if (first || reduceMotion) scene.classList.add('on');
     else requestAnimationFrame(() => scene.classList.add('on'));
+    reveal(scene);
 
     const bits = [];
     if (g.playtimeMin) bits.push(h('span', {}, h('b', {}, g.playtimeMin < 60 ? g.playtimeMin : hoursOf(g.playtimeMin).toLocaleString('en-GB')), g.playtimeMin < 60 ? ' minutes played' : ' hours played'));
     if (g.lastPlayed) bits.push(h('span', {}, `last played ${ago(g.lastPlayed)}`));
     bits.push(h('span', {}, g.sourceLabel));
     desc = h('p', { class: 'sr-desc' }, g.description || state.details.get(g.id)?.description || '');
-    info.replaceChildren(logoOrTitle(g, 'sr-logo', h('h1', { class: 'sr-title' }, g.name)), h('div', { class: 'sr-meta' }, bits), desc, actions(g, scene));
-    mini.replaceChildren(
-      logoOrTitle(g, 'sr-mini-logo', h('div', { class: 'sr-mini-title' }, g.name)),
-      h('button', { class: 'btn-launch', onclick: () => launch(g) }, icon('play'), 'Play')
-    );
+    const title = bigName(g.name, 'sr-title');
+    info.replaceChildren(title, h('div', { class: 'sr-meta' }, bits), desc, actions(g, scene));
+    fitName(title, 112, 44);
+    const miniTitle = bigName(g.name, 'sr-mini-title');
+    mini.replaceChildren(miniTitle, h('button', { class: 'btn-launch', onclick: () => launch(g) }, icon('play'), 'Play'));
+    fitName(miniTitle, 40, 22, 1);
     if (!first) {
       info.classList.remove('swap');
       void info.offsetWidth; // restart the swap animation
@@ -618,18 +607,25 @@ function showroom() {
 }
 
 let focusTimer;
+let pendingId = null;
 function setFocus(g, { immediate = false } = {}) {
-  clearTimeout(focusTimer);
-  if (immediate) keyNavAt = performance.now();
   if (!g || !room) return;
-  if (immediate || reduceMotion) room.show(g);
-  else focusTimer = setTimeout(() => room?.isConnected && room.show(g), 120);
+  // Moving within the same card mustn't keep pushing the swap back.
+  if (!immediate && pendingId === g.id) return;
+  clearTimeout(focusTimer);
+  pendingId = null;
+  if (!immediate && room.current()?.id === g.id) return; // back on the game already showing
+  if (immediate || reduceMotion) return room.show(g);
+  pendingId = g.id;
+  focusTimer = setTimeout(() => {
+    pendingId = null;
+    if (room?.isConnected) room.show(g);
+  }, 120);
 }
 
-function shelf(row, r, maxMin) {
+function shelf(row, r) {
   const track = h('div', { class: `shelf-track ${row.kind}`, 'data-row': row.key });
-  const make = row.kind === 'wide' ? wideCard : card;
-  track.append(...row.games.map((g, i) => make(g, i, maxMin, row.key)));
+  track.append(...row.games.map((g, i) => posterCard(g, i, row.key, row.kind === 'wide')));
   const page = (d) => track.scrollBy({ left: d * track.clientWidth * 0.8, behavior: reduceMotion ? 'auto' : 'smooth' });
   const prev = h('button', { class: 'shelf-nav prev', tabindex: '-1', 'aria-label': `Scroll ${row.title} left`, onclick: () => page(-1) }, icon('chevronLeft'));
   const next = h('button', { class: 'shelf-nav next', tabindex: '-1', 'aria-label': `Scroll ${row.title} right`, onclick: () => page(1) }, icon('chevronRight'));
@@ -654,9 +650,8 @@ function fillShelves(animate = false) {
   const focusKey = had && box.contains(had) ? [had.dataset.id, had.dataset.row] : null;
   const pool = state.view === 'favorites' ? state.games.filter((g) => g.favorite) : state.games;
   const rows = buildShelves(pool, state.genres, { favoritesOnly: state.view === 'favorites', query: state.query });
-  const maxMin = Math.max(1, ...state.games.map((g) => g.playtimeMin));
   box.classList.toggle('enter', animate);
-  box.replaceChildren(...rows.map((row, r) => shelf(row, r, maxMin)));
+  box.replaceChildren(...rows.map((row, r) => shelf(row, r)));
   for (const track of box.querySelectorAll('.shelf-track')) {
     track.scrollLeft = state.rowScroll[track.dataset.row] || 0;
     requestAnimationFrame(track.updateNav);
@@ -671,7 +666,6 @@ function saveRowScroll() {
 }
 
 // Arrow keys move between cards in a row, and between rows keeping roughly the same spot.
-let keyNavAt = 0;
 function shelfKeys(e) {
   const el = e.target;
   if (!el.classList?.contains('card') || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -825,8 +819,7 @@ function optionsMenu(g, anchor) {
   showMenu(anchor, items);
 }
 
-const stat = (k, v, cls = '') => h('div', { class: 'stat' }, h('span', { class: 'k' }, k), h('span', { class: `v ${cls}` }, v));
-const shot = (src, name, onclick, extra = '') => h('div', { class: `shot ${extra}`, onclick }, art([src], name));
+const shot = (src, name, onclick) => h('button', { class: 'shot', onclick }, art([src], name));
 
 function openLightbox(images, index) {
   const lb = document.getElementById('lightbox');
@@ -864,73 +857,44 @@ function openLightbox(images, index) {
   lb.hidden = false;
 }
 
-// Media column + side panel. Steam games get live store data; the rest use what's on disk.
-function fillGameBody(g, d, refs, animate) {
-  const { media, side, about, desc } = refs;
-  const shots = d?.screenshots || [];
-  const full = shots.map((s) => s.full);
+// The stat band, screenshot strip and About. Steam games get live store data; the rest use what's on disk.
+function fillGameBody(g, d, refs) {
+  const { band, strip, about, desc } = refs;
+  const loading = g.source === 'steam' && !d;
 
-  media.hidden = false;
-  if (shots.length) {
-    media.className = 'media';
-    media.replaceChildren(
-      shot(shots[0].full, g.name, () => openLightbox(full, 0)),
-      shots[1] && shot(shots[1].full, g.name, () => openLightbox(full, 1), 'tall')
-    );
-  } else if (g.art.media?.length) {
-    media.className = 'media single';
-    media.replaceChildren(shot(g.art.media[0], g.name, () => openLightbox(g.art.media, 0)));
-  } else if (g.source === 'steam' && !d) {
-    media.replaceChildren(h('div', { class: 'shot skeleton' }), h('div', { class: 'shot tall skeleton' }));
-  } else {
-    media.hidden = true;
-  }
+  // Numbers land by snapping from wide to narrow; ones already on screen stay still.
+  const seen = new Set([...band.children].map((c) => c.dataset.k));
+  const stat = (k, value, label, cls = '') => h('div', { class: `stat ${cls} ${seen.has(k) ? 'still' : ''}`, 'data-k': k }, h('b', {}, value), h('span', {}, label));
+  const stats = [];
+  const hrs = hoursParts(g);
+  if (hrs) stats.push(stat('hours', hrs[0], `${hrs[1]} played`));
+  else stats.push(stat('hours', g.lastPlayed ? 'Not tracked' : 'New', g.lastPlayed ? `${g.sourceLabel} doesn't record playtime` : 'not played yet', 'word'));
+  if (g.lastPlayed) stats.push(stat('last', ago(g.lastPlayed), 'last played', 'word'));
+  if (d?.reviews) stats.push(stat('rating', (d.reviews.percent / 20).toFixed(1), `${d.reviews.label}, ${d.reviews.total.toLocaleString('en-GB')} reviews`));
+  if (d?.playersNow != null) stats.push(stat('live', d.playersNow.toLocaleString('en-GB'), 'playing right now', 'live'));
+  if (loading) stats.push(h('div', { class: 'stat skeleton', 'data-k': 'wait' }));
+  if (g.sizeOnDisk) stats.push(stat('size', fmtSize(g.sizeOnDisk), 'on disk', 'word'));
+  band.replaceChildren(...stats);
+
+  const shots = d?.screenshots?.map((s) => s.full) || g.art.media || [];
+  strip.hidden = !shots.length && !loading;
+  strip.replaceChildren(
+    ...(shots.length ? shots.map((src, i) => shot(src, g.name, () => openLightbox(shots, i))) : loading ? [1, 2, 3].map(() => h('div', { class: 'shot skeleton' })) : [])
+  );
 
   if (d?.description && !desc.textContent) desc.textContent = d.description;
-
-  const rows = [];
-  const counters = [];
-  if (d?.reviews) {
-    rows.push(stat('Rating', [icon('star'), (d.reviews.percent / 20).toFixed(1)]));
-    const total = h('small', {});
-    counters.push([total, d.reviews.total, (n) => `(${Math.round(n).toLocaleString('en-GB')})`]);
-    rows.push(stat('Reviews', [d.reviews.label, total]));
-  }
-  if (d?.playersNow != null) {
-    const v = h('span', {});
-    counters.push([v, d.playersNow]);
-    rows.push(stat('Playing now', v, 'live'));
-  }
-  if (d?.metacritic != null) rows.push(stat('Metacritic', d.metacritic));
-  if (g.sizeOnDisk) rows.push(stat('Size on disk', fmtSize(g.sizeOnDisk)));
-  if (g.launchers) rows.push(stat('Launcher', g.launcher));
-  if (g.developer) rows.push(stat('Developer', g.developer));
-  rows.push(stat('Platform', g.sourceLabel));
-  const statsPanel = h('div', { class: 'panel glass' }, h('h3', { class: 'panel-title' }, 'Game stats'), rows);
-  if (g.source === 'steam' && !d) statsPanel.append(h('div', { class: 'note' }, 'Loading store info…'));
-
-  const thumbs = shots.slice(2, 6);
-  const shotsPanel =
-    thumbs.length > 0 &&
-    h(
-      'div',
-      { class: 'panel glass' },
-      h('h3', { class: 'panel-title' }, 'Screenshots'),
-      h('div', { class: 'thumbgrid' }, thumbs.map((s, k) => shot(s.thumb, g.name, () => openLightbox(full, k + 2)))),
-      h('button', { class: 'view-all', onclick: () => openLightbox(full, 0) }, icon('grid'), `View all ${shots.length}`)
-    );
-  side.replaceChildren(statsPanel, shotsPanel || '');
-  for (const [el, to, fmt] of counters) animate ? countUp(el, to, fmt) : (el.textContent = (fmt || ((n) => n.toLocaleString('en-GB')))(to));
-
   const facts = [
     ['Developer', d?.developers?.join(', ')],
     ['Publisher', d?.publishers?.join(', ')],
     ['Released', d?.releaseDate],
     ['Price', d?.price],
+    ['Metacritic', d?.metacritic],
+    ['Launcher', g.launchers && g.launcher],
+    ['Platform', g.sourceLabel],
     ['Installed at', g.installDir],
-  ].filter(([, v]) => v);
+  ].filter(([, v]) => v != null && v !== '');
   about.replaceChildren(
-    h('h3', {}, 'About'),
+    h('h2', { class: 'about-title' }, 'About'),
     d?.genres?.length ? h('div', { class: 'tags' }, d.genres.map((x) => h('span', { class: 'tag' }, x))) : '',
     h('dl', { class: 'facts' }, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', { class: k === 'Installed at' ? 'path' : '' }, v))))
   );
@@ -942,12 +906,13 @@ function renderGame(enter) {
   backdrop(g);
 
   const optionsBtn = h('button', { class: 'btn', onclick: (e) => (e.stopPropagation(), openMenuEl ? closeMenu() : optionsMenu(g, optionsBtn)) }, icon('cog'), 'Options');
-  const desc = h('p', { class: 'hero-desc' }, g.description || '');
-  const heroBg = h('div', { class: 'hero-bg' }, heroArt(g));
+  const desc = h('p', { class: 'hero-desc' }, g.description || state.details.get(g.id)?.description || '');
+  const heroBg = h('div', { class: 'hero-bg duo' }, heroArt(g));
+  const title = bigName(g.name, 'hero-title');
   const heroContent = h(
     'div',
     { class: 'hero-content' },
-    logoOrTitle(g, 'hero-logo', h('h1', { class: 'hero-title' }, g.name)),
+    title,
     desc,
     h(
       'div',
@@ -969,50 +934,34 @@ function renderGame(enter) {
     g.launchers && h('div', { class: 'via' }, `Starts with ${g.launcher}. Change it in Options.`)
   );
 
-  const hoursEl = h('b', {});
-  const playbar = h(
-    'div',
-    { class: 'playbar glass' },
-    g.playtimeMin
-      ? h('div', { class: 'pb-stat' }, hoursEl, h('span', {}, g.playtimeMin < 60 ? 'minutes played' : 'hours played'))
-      : h('div', { class: 'pb-stat small' }, h('b', {}, g.lastPlayed ? 'Not tracked' : 'Not played yet'), h('span', {}, g.lastPlayed ? `${g.sourceLabel} doesn't record playtime` : 'Press Launch game to start')),
-    g.lastPlayed > 0 && h('div', { class: 'pb-sep' }),
-    g.lastPlayed > 0 && h('div', { class: 'pb-stat small' }, h('b', {}, ago(g.lastPlayed)), h('span', {}, 'last played')),
-    h('div', { class: 'spacer' }),
-    g.sizeOnDisk > 0 && h('span', { class: 'badge' }, fmtSize(g.sizeOnDisk)),
-    h('span', { class: `badge ${g.source}` }, g.sourceLabel)
-  );
-
-  const refs = { media: h('div', { class: 'media' }), side: h('aside', { class: 'side' }), about: h('section', { class: 'about glass' }), desc };
+  const refs = { band: h('div', { class: 'band' }), strip: h('div', { class: 'strip' }), about: h('section', { class: 'about' }), desc };
   const page = h(
     'div',
     { class: `game ${enter ? 'enter' : ''}`, style: `--accent:${g.accent}` },
     h('section', { class: 'hero' }, heroBg, h('div', { class: 'hero-shade' }), h('button', { class: 'back', onclick: backToList }, icon('back'), 'Library'), heroContent),
-    h('div', { class: 'page' }, playbar, h('div', { class: 'body' }, h('div', {}, refs.media, refs.about), refs.side))
+    refs.band,
+    h('div', { class: 'page' }, refs.strip, refs.about)
   );
   view.replaceChildren(page);
-
-  if (g.playtimeMin) {
-    const n = g.playtimeMin < 60 ? g.playtimeMin : hoursOf(g.playtimeMin);
-    const fmt = (v) => (n >= 100 || g.playtimeMin < 60 ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString('en-GB');
-    countUp(hoursEl, n, fmt);
-  }
+  fitName(title, 132, 52);
+  reveal(heroBg);
 
   const cached = state.details.get(g.id);
-  fillGameBody(g, cached, refs, true);
+  fillGameBody(g, cached, refs);
   if (g.source === 'steam' && !cached) {
     api.details(g.id).then((res) => {
       if (res.ok && res.value) {
         state.details.set(g.id, res.value);
         state.genres.set(g.id, res.value.genres || []);
       }
-      if (state.view !== 'game' || state.gameId !== g.id || !refs.media.isConnected) return;
+      if (state.view !== 'game' || state.gameId !== g.id || !refs.band.isConnected) return;
       if (!res.ok) {
-        refs.media.hidden = true;
-        refs.side.querySelector('.note')?.replaceWith(h('div', { class: 'note' }, 'Store info unavailable. Check your internet connection.'));
+        refs.band.querySelector('.skeleton')?.remove();
+        refs.strip.hidden = true;
+        refs.about.append(h('p', { class: 'note' }, 'Store info unavailable. Check your internet connection.'));
         return;
       }
-      fillGameBody(g, res.value, refs, true);
+      fillGameBody(g, res.value, refs);
     });
   }
 }
